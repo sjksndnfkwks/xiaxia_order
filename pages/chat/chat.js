@@ -371,19 +371,31 @@ Page({
     await db.collection('messages').add({ data: msgData })
 
     const preview = data.type === 'text' ? data.content : `[${data.type}]`
-    const convData = {
+    const convRef = db.collection('conversations').doc(conversationId)
+    // 注意：inc 原子自增只在 update() 生效，放进 set() 会被当普通值导致未读数不累加。
+    const updateData = { lastMessage: preview, lastMessageAt: db.serverDate() }
+    if (!isAdmin) {
+      updateData.unreadByAdmin = db.command.inc(1)
+      // 把用户头像/昵称写入会话，管理员侧联系人列表/标题才能显示
+      updateData.userNickName = myInfo.nickName || ''
+      updateData.userAvatar = myInfo.avatarUrl || ''
+    }
+    // 会话首条消息时文档还不存在，update 不会创建，需用 set 初始化
+    const initData = {
       userId: targetUserId,
+      createdAt: db.serverDate(),
       lastMessage: preview,
       lastMessageAt: db.serverDate(),
-      createdAt: db.serverDate()
+      unreadByAdmin: isAdmin ? 0 : 1
     }
     if (!isAdmin) {
-      convData.unreadByAdmin = db.command.inc(1)
-      // 把用户头像/昵称写入会话，管理员侧联系人列表/标题才能显示
-      convData.userNickName = myInfo.nickName || ''
-      convData.userAvatar = myInfo.avatarUrl || ''
+      initData.userNickName = myInfo.nickName || ''
+      initData.userAvatar = myInfo.avatarUrl || ''
     }
-    db.collection('conversations').doc(conversationId).set({ data: convData }).catch(() => {})
+    // 先 update（自增生效），文档不存在（updated=0）或出错时再 set 初始化
+    convRef.update({ data: updateData })
+      .then(res => { if (!res.stats || !res.stats.updated) convRef.set({ data: initData }).catch(() => {}) })
+      .catch(() => convRef.set({ data: initData }).catch(() => {}))
 
     if (!isAdmin) {
       callFn('sendChatNotify', {

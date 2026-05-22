@@ -105,11 +105,7 @@ Page({
         updatedAt: db.serverDate()
       }
 
-      const res = await db.collection('orders').add({ data: orderData })
-      const orderId = res._id
-
-      // 更新菜品soldCount
-      this._updateSoldCount(foodItems.concat(snackItems))
+      await db.collection('orders').add({ data: orderData })
 
       // 推送通知给管理员
       const names = foodItems.concat(snackItems).map(i => i.name)
@@ -128,14 +124,5 @@ Page({
       wx.showToast({ title: '下单失败，请重试', icon: 'none' })
       this.setData({ submitting: false })
     }
-  },
-
-  _updateSoldCount(items) {
-    const db = wx.cloud.database()
-    items.forEach(i => {
-      db.collection('items').where({ _id: i.itemId }).update({
-        data: { soldCount: db.command.inc(i.quantity) }
-      }).catch(() => {})
-    })
   }
 })

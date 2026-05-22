@@ -19,7 +19,7 @@
     value="{{userInfo.nickName}}"
     placeholder="点击修改昵称"
     placeholder-class="nickname-placeholder"
-    bindchange="onNicknameBlur"
+    bindchange="onNicknameChange"
   />
   <view wx:else class="nickname-guest-line" bindtap="showLoginSheet">
     <text class="nickname-guest">未登录</text>

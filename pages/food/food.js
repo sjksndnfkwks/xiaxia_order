@@ -107,8 +107,15 @@ Page({
   },
 
   onFoodScroll(e) {
-    // 点击索引触发的程序化滚动期间，不让滚动监听抢回高亮
-    if (this._navLock) return
+    // 点击索引触发的程序化滚动期间，不让滚动监听抢回高亮。
+    // 锁用“防抖”方式释放：只要还在滚动（事件不断到来）就一直续期，
+    // 等滚动真正停下来（约 160ms 无事件）才解锁——否则远距离滚动动画时长
+    // 超过固定计时器，会有中途帧把高亮算回旧分类，导致需要点两下。
+    if (this._navLock) {
+      if (this._navLockTimer) clearTimeout(this._navLockTimer)
+      this._navLockTimer = setTimeout(() => { this._navLock = false }, 160)
+      return
+    }
     const scrollTop = e.detail.scrollTop
     // 重新查询各section位置（相对于视口）
     const { categories } = this.data
@@ -129,10 +136,11 @@ Page({
 
   scrollToCategory(e) {
     const id = e.currentTarget.dataset.id
-    // 加锁：滚动动画期间屏蔽 onFoodScroll 的高亮重算，避免高亮被抢回旧分类
+    // 加锁：滚动动画期间屏蔽 onFoodScroll 的高亮重算，避免高亮被抢回旧分类。
+    // 兜底计时器：万一目标已在顶部、几乎不滚动（不触发 onFoodScroll），也能解锁。
     this._navLock = true
     if (this._navLockTimer) clearTimeout(this._navLockTimer)
-    this._navLockTimer = setTimeout(() => { this._navLock = false }, 500)
+    this._navLockTimer = setTimeout(() => { this._navLock = false }, 400)
     this.setData({ activeCat: id, activeCatId: `cat-nav-${id}`, scrollTarget: `section-${id}` })
   },
 

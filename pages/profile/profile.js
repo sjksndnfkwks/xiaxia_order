@@ -63,7 +63,7 @@ Page({
     this._saveUserField({ avatarUrl })
   },
 
-  onNicknameBlur(e) {
+  onNicknameChange(e) {
     const nickName = (e.detail.value || '').trim()
     if (!nickName) return
     const userInfo = { ...app.globalData.userInfo, nickName }
