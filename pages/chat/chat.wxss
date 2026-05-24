@@ -679,12 +679,43 @@
   color: var(--c-text-hint);
 }
 
+/* 滑动删除容器：裁掉滑出范围，删除按钮垫在下层 */
+.sidebar-cell {
+  position: relative;
+  overflow: hidden;
+}
+
+.sidebar-delete {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 140rpx;
+  background: #E64545;
+  color: #FFFFFF;
+  font-size: 28rpx;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
 .sidebar-item {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 18rpx;
   padding: 22rpx 28rpx;
   border-bottom: 1rpx solid var(--c-border-light);
+  /* 不透明背景才能在左滑时盖住下层的删除按钮 */
+  background: var(--c-bg-card);
+  transition: transform 0.2s ease-out;
+  will-change: transform;
+}
+
+/* 拖动过程中关闭过渡，避免跟手延迟；松手回弹时再启用 */
+.sidebar-item-swiping {
+  transition: none;
 }
 
 .sidebar-item-active {
@@ -846,5 +877,114 @@
 
 .remark-save {
   background: var(--c-primary);
+  color: #FFFFFF;
+}
+
+/* ── 删除联系人弹窗 ── */
+.del-mask {
+  position: fixed;
+  top: 0; left: 0; right: 0; bottom: 0;
+  background: rgba(0, 0, 0, 0.5);
+  z-index: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 60rpx;
+}
+
+.del-card {
+  width: 100%;
+  background: var(--c-bg-card);
+  border-radius: 24rpx;
+  padding: 40rpx 36rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 20rpx;
+}
+
+.del-title {
+  font-size: 32rpx;
+  font-weight: 700;
+  color: var(--c-text-h);
+}
+
+.del-sub {
+  font-size: 26rpx;
+  color: var(--c-text-sub);
+  line-height: 1.5;
+}
+
+.del-option {
+  display: flex;
+  align-items: center;
+  gap: 18rpx;
+  background: var(--c-bg-cream);
+  border-radius: 16rpx;
+  padding: 22rpx 24rpx;
+}
+
+.del-checkbox {
+  width: 40rpx;
+  height: 40rpx;
+  border-radius: 10rpx;
+  border: 2rpx solid var(--c-border);
+  background: #FFFFFF;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #FFFFFF;
+  font-size: 26rpx;
+  flex-shrink: 0;
+}
+
+.del-checkbox-on {
+  background: #E64545;
+  border-color: #E64545;
+}
+
+.del-option-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6rpx;
+}
+
+.del-option-label {
+  font-size: 28rpx;
+  color: var(--c-text-h);
+  font-weight: 600;
+}
+
+.del-option-hint {
+  font-size: 22rpx;
+  color: var(--c-text-hint);
+  line-height: 1.4;
+}
+
+.del-actions {
+  display: flex;
+  gap: 20rpx;
+  margin-top: 8rpx;
+}
+
+.del-btn {
+  flex: 1;
+  height: 80rpx;
+  border-radius: 12rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 28rpx;
+  font-weight: 600;
+}
+
+.del-cancel {
+  background: var(--c-bg-cream);
+  color: var(--c-text-sub);
+}
+
+.del-confirm {
+  background: #E64545;
   color: #FFFFFF;
 }

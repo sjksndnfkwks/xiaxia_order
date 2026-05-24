@@ -1,0 +1,9 @@
+{
+  "name": "deleteConversation",
+  "version": "1.0.0",
+  "description": "管理员删除联系人：服务端删除会话文档，可选清空聊天记录，绕过安全规则",
+  "main": "index.js",
+  "dependencies": {
+    "wx-server-sdk": "~2.6.3"
+  }
+}

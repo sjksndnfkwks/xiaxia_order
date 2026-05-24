@@ -38,7 +38,10 @@ Page({
     currentContact: null,
     // 备注编辑
     remarkEditing: null,
-    remarkInput: ''
+    remarkInput: '',
+    // 删除联系人弹窗
+    deleteTarget: null,
+    deleteClearHistory: false
   },
 
   _watcher: null,
@@ -46,6 +49,9 @@ Page({
   _cancelled: false,
 
   async onLoad() {
+    // 删除按钮宽 140rpx，换算成 px（触摸位移是 px），用于左滑展开/回弹判定
+    const winW = (wx.getWindowInfo ? wx.getWindowInfo().windowWidth : 375) || 375
+    this._openPx = 140 * winW / 750
     await app.waitLogin()
     const { openid, userInfo, isAdmin } = app.globalData
     this.setData({
@@ -143,6 +149,12 @@ Page({
           unread: c.unreadByAdmin || 0
         }
       })
+      // 列表会随消息推送频繁重建，重建后保持已左滑展开的那一项
+      if (this._swipeOpenId) {
+        const oi = contacts.findIndex(c => c.userId === this._swipeOpenId)
+        if (oi >= 0) { contacts[oi].swipeX = -(this._openPx || 75); contacts[oi].swiping = false }
+        else this._swipeOpenId = ''
+      }
       const patch = { contacts }
       // 如果当前选中的联系人已存在，更新 currentContact
       if (this.data.currentUserId) {
@@ -166,6 +178,12 @@ Page({
 
   selectContact(e) {
     const userId = e.currentTarget.dataset.id
+    // 该项处于左滑展开态：点击先收起，不进入会话
+    if (this._swipeOpenId === userId) {
+      this._setSwipeX(userId, 0, false)
+      this._swipeOpenId = ''
+      return
+    }
     if (!userId || userId === this.data.currentUserId) {
       this.setData({ sidebarOpen: false })
       return
@@ -191,6 +209,118 @@ Page({
       const updated = [...this.data.contacts]
       updated[idx] = { ...updated[idx], unread: 0 }
       this.setData({ contacts: updated })
+    }
+  },
+
+  // ── 左滑删除联系人 ──
+  _setSwipeX(userId, x, swiping) {
+    const idx = this.data.contacts.findIndex(c => c.userId === userId)
+    if (idx < 0) return
+    const patch = {}
+    patch[`contacts[${idx}].swipeX`] = x
+    if (swiping !== undefined) patch[`contacts[${idx}].swiping`] = swiping
+    this.setData(patch)
+  },
+
+  onContactTouchStart(e) {
+    const userId = e.currentTarget.dataset.id
+    // 起手前先收起其它已展开项，保持同时只有一个打开
+    if (this._swipeOpenId && this._swipeOpenId !== userId) {
+      this._setSwipeX(this._swipeOpenId, 0, false)
+      this._swipeOpenId = ''
+    }
+    this._touch = {
+      userId,
+      startX: e.touches[0].clientX,
+      startY: e.touches[0].clientY,
+      baseX: this._swipeOpenId === userId ? -this._openPx : 0,
+      decided: false,
+      horizontal: false,
+      moved: false
+    }
+  },
+
+  onContactTouchMove(e) {
+    const t = this._touch
+    if (!t) return
+    const dx = e.touches[0].clientX - t.startX
+    const dy = e.touches[0].clientY - t.startY
+    // 首次超过阈值时判定方向：纵向则交给列表滚动，不再拦截
+    if (!t.decided) {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return
+      t.decided = true
+      t.horizontal = Math.abs(dx) > Math.abs(dy)
+      if (t.horizontal) this._setSwipeX(t.userId, t.baseX, true)
+    }
+    if (!t.horizontal) return
+    t.moved = true
+    let x = t.baseX + dx
+    if (x > 0) x = 0
+    if (x < -this._openPx) x = -this._openPx
+    this._setSwipeX(t.userId, x)
+  },
+
+  onContactTouchEnd(e) {
+    const t = this._touch
+    this._touch = null
+    if (!t || !t.moved) return
+    const ct = e.changedTouches && e.changedTouches[0]
+    const endX = ct ? ct.clientX : t.startX
+    const finalX = t.baseX + (endX - t.startX)
+    // 滑过半个按钮宽就吸附为展开，否则回弹
+    const open = finalX < -this._openPx / 2
+    this._setSwipeX(t.userId, open ? -this._openPx : 0, false)
+    this._swipeOpenId = open ? t.userId : ''
+  },
+
+  confirmDeleteContact(e) {
+    const userId = e.currentTarget.dataset.id
+    const c = this.data.contacts.find(x => x.userId === userId)
+    if (!c) return
+    // 打开删除弹窗，「是否清空聊天记录」作为弹窗内的勾选项，默认不清空（保留历史）
+    this.setData({ deleteTarget: c, deleteClearHistory: false })
+  },
+
+  toggleDeleteClear() {
+    this.setData({ deleteClearHistory: !this.data.deleteClearHistory })
+  },
+
+  cancelDeleteContact() {
+    const t = this.data.deleteTarget
+    this.setData({ deleteTarget: null })
+    if (t) { this._setSwipeX(t.userId, 0, false); this._swipeOpenId = '' }
+  },
+
+  confirmDelete() {
+    const t = this.data.deleteTarget
+    if (!t) return
+    const clearHistory = this.data.deleteClearHistory
+    this.setData({ deleteTarget: null })
+    this._doDeleteContact(t.userId, clearHistory)
+  },
+
+  async _doDeleteContact(userId, clearHistory) {
+    wx.showLoading({ title: '删除中', mask: true })
+    try {
+      const res = await callFn('deleteConversation', { userId, clearHistory })
+      if (!res || !res.success) throw new Error((res && res.reason) || 'fail')
+      const patch = { contacts: this.data.contacts.filter(c => c.userId !== userId) }
+      // 正在和被删联系人聊天时，关闭会话回到未选状态
+      if (this.data.currentUserId === userId) {
+        this._closeWatch()
+        patch.currentUserId = ''
+        patch.currentContact = null
+        patch.messages = []
+        patch.peerAvatar = this.data.adminAvatar
+      }
+      this._swipeOpenId = ''
+      this.setData(patch)
+      wx.hideLoading()
+      wx.showToast({ title: '已删除', icon: 'success' })
+    } catch (err) {
+      wx.hideLoading()
+      console.error('delete contact error', err)
+      wx.showToast({ title: '删除失败', icon: 'none' })
     }
   },
 

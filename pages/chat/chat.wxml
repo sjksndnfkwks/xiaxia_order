@@ -21,28 +21,34 @@
       <view wx:if="{{contacts.length === 0}}" class="sidebar-empty">
         <text>还没有用户给你发过消息</text>
       </view>
-      <view
-        wx:for="{{contacts}}"
-        wx:key="userId"
-        class="sidebar-item {{currentUserId === item.userId ? 'sidebar-item-active' : ''}}"
-        data-id="{{item.userId}}"
-        bindtap="selectContact"
-        bindlongpress="startEditRemark"
-      >
-        <image class="sidebar-avatar" src="{{item.avatarUrl}}" mode="aspectFill" />
-        <view class="sidebar-info">
-          <view class="sidebar-row1">
-            <text class="sidebar-name">{{item.displayName}}</text>
-            <text class="sidebar-time">{{item.lastTimeStr}}</text>
-          </view>
-          <view class="sidebar-row2">
-            <text class="sidebar-preview">{{item.lastMessage}}</text>
-            <view wx:if="{{item.unread > 0}}" class="sidebar-unread">{{item.unread}}</view>
+      <view class="sidebar-cell" wx:for="{{contacts}}" wx:key="userId">
+        <view class="sidebar-delete" data-id="{{item.userId}}" catchtap="confirmDeleteContact">删除</view>
+        <view
+          class="sidebar-item {{currentUserId === item.userId ? 'sidebar-item-active' : ''}} {{item.swiping ? 'sidebar-item-swiping' : ''}}"
+          style="transform: translateX({{item.swipeX || 0}}px);"
+          data-id="{{item.userId}}"
+          bindtap="selectContact"
+          bindlongpress="startEditRemark"
+          bindtouchstart="onContactTouchStart"
+          bindtouchmove="onContactTouchMove"
+          bindtouchend="onContactTouchEnd"
+          bindtouchcancel="onContactTouchEnd"
+        >
+          <image class="sidebar-avatar" src="{{item.avatarUrl}}" mode="aspectFill" />
+          <view class="sidebar-info">
+            <view class="sidebar-row1">
+              <text class="sidebar-name">{{item.displayName}}</text>
+              <text class="sidebar-time">{{item.lastTimeStr}}</text>
+            </view>
+            <view class="sidebar-row2">
+              <text class="sidebar-preview">{{item.lastMessage}}</text>
+              <view wx:if="{{item.unread > 0}}" class="sidebar-unread">{{item.unread}}</view>
+            </view>
           </view>
         </view>
       </view>
     </scroll-view>
-    <view class="sidebar-hint">长按联系人可修改备注</view>
+    <view class="sidebar-hint">长按改备注，左滑可删除联系人</view>
   </view>
 
   <!-- 备注编辑弹窗 -->
@@ -60,6 +66,25 @@
       <view class="remark-actions">
         <view class="remark-btn remark-cancel" bindtap="cancelEditRemark">取消</view>
         <view class="remark-btn remark-save" bindtap="saveRemark">保存</view>
+      </view>
+    </view>
+  </view>
+
+  <!-- 删除联系人弹窗（「清空聊天记录」作为弹窗内的勾选项） -->
+  <view wx:if="{{deleteTarget}}" class="del-mask" bindtap="cancelDeleteContact">
+    <view class="del-card" catchtap="noop">
+      <view class="del-title">删除联系人</view>
+      <text class="del-sub">将删除「{{deleteTarget.displayName}}」，对方不会收到任何提示。</text>
+      <view class="del-option" bindtap="toggleDeleteClear">
+        <view class="del-checkbox {{deleteClearHistory ? 'del-checkbox-on' : ''}}">{{deleteClearHistory ? '✓' : ''}}</view>
+        <view class="del-option-text">
+          <text class="del-option-label">同时清空聊天记录</text>
+          <text class="del-option-hint">{{deleteClearHistory ? '清空后对方再发消息将从空白开始' : '保留记录，对方再发消息仍能看到历史'}}</text>
+        </view>
+      </view>
+      <view class="del-actions">
+        <view class="del-btn del-cancel" bindtap="cancelDeleteContact">取消</view>
+        <view class="del-btn del-confirm" bindtap="confirmDelete">删除</view>
       </view>
     </view>
   </view>
