@@ -1,0 +1,9 @@
+{
+  "name": "wishlistOp",
+  "version": "1.0.0",
+  "description": "想吃清单读写：服务端校验权限+事务更新 wants，防篡改与并发丢分",
+  "main": "index.js",
+  "dependencies": {
+    "wx-server-sdk": "~2.6.3"
+  }
+}

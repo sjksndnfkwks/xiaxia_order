@@ -1,5 +1,5 @@
 const app = getApp()
-const { col } = require('../../utils/cloud')
+const { col, uploadFile } = require('../../utils/cloud')
 const { formatOrderTime } = require('../../utils/time')
 const { ORDER_STATUS_TEXT } = require('../../utils/constants')
 
@@ -55,12 +55,24 @@ Page({
     }
   },
 
-  onChooseAvatar(e) {
-    const avatarUrl = e.detail.avatarUrl
-    const userInfo = { ...app.globalData.userInfo, avatarUrl }
-    app.globalData.userInfo = userInfo
-    this.setData({ userInfo })
-    this._saveUserField({ avatarUrl })
+  async onChooseAvatar(e) {
+    const tempPath = e.detail.avatarUrl
+    if (!tempPath) return
+    wx.showLoading({ title: '上传中', mask: true })
+    try {
+      // chooseAvatar 返回的是设备本地临时路径，必须上传到云存储换成 cloud:// fileID 再存，
+      // 否则存进 users/messages 后，别人（如管理员）的设备上加载不到这张图，头像显示为空
+      const fileID = await uploadFile(tempPath, 'avatars')
+      const userInfo = { ...app.globalData.userInfo, avatarUrl: fileID }
+      app.globalData.userInfo = userInfo
+      this.setData({ userInfo })
+      this._saveUserField({ avatarUrl: fileID })
+    } catch (err) {
+      console.error('上传头像失败', err)
+      wx.showToast({ title: '头像上传失败，请重试', icon: 'none' })
+    } finally {
+      wx.hideLoading()
+    }
   },
 
   onNicknameChange(e) {

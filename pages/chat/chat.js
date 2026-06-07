@@ -119,19 +119,11 @@ Page({
   // ── 联系人列表（管理员） ──
   async _loadContacts() {
     try {
-      const res = await db.collection('conversations').orderBy('lastMessageAt', 'desc').limit(100).get()
-      const convs = res.data || []
-      const userIds = [...new Set(convs.map(c => c.userId).filter(Boolean))]
-      let userMap = {}
-      if (userIds.length) {
-        // 分批查询 users（云数据库 in 限制）
-        const chunks = []
-        for (let i = 0; i < userIds.length; i += 20) chunks.push(userIds.slice(i, i + 20))
-        const results = await Promise.all(
-          chunks.map(ids => db.collection('users').where({ _openid: db.command.in(ids) }).get())
-        )
-        results.forEach(r => (r.data || []).forEach(u => { userMap[u._openid] = u }))
-      }
+      // conversations 为「仅创建者可读写」，管理员（非创建者）不能直接读，走云函数
+      const res = await callFn('adminChat', { action: 'listContacts' })
+      if (!res || !res.success) return
+      const convs = res.conversations || []
+      const userMap = res.users || {}
       const contacts = convs.map(c => {
         const u = userMap[c.userId] || {}
         // 优先用会话里快照的头像/昵称（管理员读不到别人的 users 记录），users 仅作兜底
@@ -200,10 +192,8 @@ Page({
       selectedIds: []
     })
     this._startWatch()
-    // 清除该联系人未读
-    db.collection('conversations').doc(`conv_${userId}`).update({
-      data: { unreadByAdmin: 0 }
-    }).catch(() => {})
+    // 清除该联系人未读（管理员改不了别人创建的会话文档，走云函数）
+    callFn('adminChat', { action: 'markRead', userId }).catch(() => {})
     const idx = this.data.contacts.findIndex(c => c.userId === userId)
     if (idx >= 0) {
       const updated = [...this.data.contacts]
@@ -341,7 +331,8 @@ Page({
     if (!c) return
     const remark = (this.data.remarkInput || '').trim()
     try {
-      await db.collection('conversations').doc(c.convId).update({ data: { adminRemark: remark } })
+      const res = await callFn('adminChat', { action: 'setRemark', userId: c.userId, remark })
+      if (!res || !res.success) throw new Error('fail')
       const contacts = this.data.contacts.map(x => x.userId === c.userId
         ? { ...x, remark, displayName: remark || x.nickName }
         : x)
@@ -487,6 +478,9 @@ Page({
 
     const msgData = {
       conversationId,
+      // 会话所属用户的 openid（用户侧=本人，管理员侧=被回复用户）。
+      // 用于按字段配置 messages 安全规则：仅本人或管理员可读，关闭「全员可读」隐私漏洞。
+      ownerId: targetUserId,
       senderId: myOpenid,
       senderRole: isAdmin ? 'admin' : 'user',
       // 快照发送者头像/昵称：管理员读不到别人的 users 记录（安全规则），
@@ -501,31 +495,37 @@ Page({
     await db.collection('messages').add({ data: msgData })
 
     const preview = data.type === 'text' ? data.content : `[${data.type}]`
-    const convRef = db.collection('conversations').doc(conversationId)
-    // 注意：inc 原子自增只在 update() 生效，放进 set() 会被当普通值导致未读数不累加。
-    const updateData = { lastMessage: preview, lastMessageAt: db.serverDate() }
-    if (!isAdmin) {
-      updateData.unreadByAdmin = db.command.inc(1)
-      // 把用户头像/昵称写入会话，管理员侧联系人列表/标题才能显示
-      updateData.userNickName = myInfo.nickName || ''
-      updateData.userAvatar = myInfo.avatarUrl || ''
+
+    if (isAdmin) {
+      // conversations 仅创建者（用户本人）可写，管理员回复后的会话预览更新走云函数
+      callFn('adminChat', { action: 'touchReply', userId: targetUserId, preview }).catch(() => {})
+    } else {
+      // 用户是会话文档创建者，可直接客户端写
+      const convRef = db.collection('conversations').doc(conversationId)
+      // 注意：inc 原子自增只在 update() 生效，放进 set() 会被当普通值导致未读数不累加。
+      const updateData = {
+        lastMessage: preview,
+        lastMessageAt: db.serverDate(),
+        unreadByAdmin: db.command.inc(1),
+        // 把用户头像/昵称写入会话，管理员侧联系人列表/标题才能显示
+        userNickName: myInfo.nickName || '',
+        userAvatar: myInfo.avatarUrl || ''
+      }
+      // 会话首条消息时文档还不存在，update 不会创建，需用 set 初始化
+      const initData = {
+        userId: targetUserId,
+        createdAt: db.serverDate(),
+        lastMessage: preview,
+        lastMessageAt: db.serverDate(),
+        unreadByAdmin: 1,
+        userNickName: myInfo.nickName || '',
+        userAvatar: myInfo.avatarUrl || ''
+      }
+      // 先 update（自增生效），文档不存在（updated=0）或出错时再 set 初始化
+      convRef.update({ data: updateData })
+        .then(res => { if (!res.stats || !res.stats.updated) convRef.set({ data: initData }).catch(() => {}) })
+        .catch(() => convRef.set({ data: initData }).catch(() => {}))
     }
-    // 会话首条消息时文档还不存在，update 不会创建，需用 set 初始化
-    const initData = {
-      userId: targetUserId,
-      createdAt: db.serverDate(),
-      lastMessage: preview,
-      lastMessageAt: db.serverDate(),
-      unreadByAdmin: isAdmin ? 0 : 1
-    }
-    if (!isAdmin) {
-      initData.userNickName = myInfo.nickName || ''
-      initData.userAvatar = myInfo.avatarUrl || ''
-    }
-    // 先 update（自增生效），文档不存在（updated=0）或出错时再 set 初始化
-    convRef.update({ data: updateData })
-      .then(res => { if (!res.stats || !res.stats.updated) convRef.set({ data: initData }).catch(() => {}) })
-      .catch(() => convRef.set({ data: initData }).catch(() => {}))
 
     if (!isAdmin) {
       callFn('sendChatNotify', {
@@ -795,9 +795,7 @@ Page({
       success: res => {
         if (!res.confirm) return
         const ids = [...this.data.selectedIds]
-        ids.forEach(id => {
-          db.collection('messages').doc(id).remove().catch(() => {})
-        })
+        ids.forEach(id => { this._removeMessageDoc(id) })
         const messages = this._processMessages(this.data.messages.filter(m => ids.indexOf(m._id) === -1))
         this.setData({ messages, multiSelect: false, selectedIds: [] })
       }
@@ -805,9 +803,11 @@ Page({
   },
 
   _recallMessage(msg) {
-    db.collection('messages').doc(msg._id).update({
-      data: { recalled: true }
-    }).then(() => {
+    // 管理员撤回的可能是用户发的消息（非本人创建，客户端改不了），走云函数
+    const op = app.globalData.isAdmin
+      ? callFn('adminChat', { action: 'recallMessage', messageId: msg._id }).then(r => { if (!r || !r.success) throw new Error('fail') })
+      : db.collection('messages').doc(msg._id).update({ data: { recalled: true } })
+    op.then(() => {
       const messages = this.data.messages.map(m =>
         m._id === msg._id ? { ...m, recalled: true } : m
       )
@@ -817,13 +817,21 @@ Page({
     })
   },
 
+  // 删除单条消息：管理员走云函数（可删任意消息），用户客户端删自己的
+  _removeMessageDoc(msgId) {
+    if (app.globalData.isAdmin) {
+      return callFn('adminChat', { action: 'deleteMessage', messageId: msgId }).catch(() => {})
+    }
+    return db.collection('messages').doc(msgId).remove().catch(() => {})
+  },
+
   _deleteMessage(msgId) {
     wx.showModal({
       title: '确认删除',
       content: '删除后不可恢复',
       success: res => {
         if (!res.confirm) return
-        db.collection('messages').doc(msgId).remove().catch(() => {})
+        this._removeMessageDoc(msgId)
         const messages = this._processMessages(this.data.messages.filter(m => m._id !== msgId))
         this.setData({ messages })
       }

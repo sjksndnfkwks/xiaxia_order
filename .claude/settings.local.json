@@ -11,7 +11,19 @@
       "Bash(xargs grep *)",
       "Bash(xargs head *)",
       "Bash(grep *)",
-      "WebFetch(domain:motherduck.com)"
+      "WebFetch(domain:motherduck.com)",
+      "Bash(git -C D:/xiaxia_order status)",
+      "Bash(git -C D:/xiaxia_order diff --stat)",
+      "Bash(git -C D:/xiaxia_order add README.md app.js app.json pages/cart/cart.js pages/chat/chat.js pages/chat/chat.wxml pages/profile/profile.js pages/wishlist/wishlist.js utils/auth-guard.js)",
+      "Bash(git -C D:/xiaxia_order commit -m ' *)",
+      "Bash(git -C D:/xiaxia_order push)",
+      "Bash(cd /d D:\\\\xiaxia_order)",
+      "Bash(dir pages\\\\food components\\\\food-item)",
+      "Bash(git rm *)",
+      "Bash(node --check cloudfunctions/adminChat/index.js)",
+      "Bash(node --check cloudfunctions/wishlistOp/index.js)",
+      "Bash(node --check pages/wishlist/wishlist.js)",
+      "Bash(git checkout *)"
     ]
   }
 }

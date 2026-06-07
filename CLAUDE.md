@@ -56,6 +56,10 @@ Messages are mutated client-side (`_processMessages`) to add `showTime`/`timeLab
 
 Long-press menu on chat bubbles is implemented in `chat-bubble` component using a manual `bindtouchstart` + 380ms timer + `bindtouchmove/end/cancel` to clear it. `bindlongpress` was replaced because PC WeChat's text-selection behavior was stealing the gesture; `user-select` was also removed from bubble text for the same reason.
 
+**Chat security model.** `conversations` is set to **创建者可读写** (the conversation doc's creator is the *user*, since the user's client `set()`s `conv_<openid>` on first send). The admin is NOT the creator, so the admin can no longer read or write conversation docs from the client — all admin-side conversation/message operations go through the **`adminChat` cloud function** (`listContacts` / `unreadCount` / `markRead` / `setRemark` / `touchReply` / `deleteMessage` / `recallMessage`), which checks `OPENID === ADMIN_OPENID` and uses the admin SDK to bypass rules. The user side stays client-side (creator can write their own conv doc; the inc/set fallback in `_sendMsg` is unchanged). `messages` docs carry an `ownerId` field (= the conversation's user openid) so a field-based read rule (`doc.ownerId == auth.openid || auth.openid in ['<ADMIN_OPENID>']`) can restrict reads to the owner + admin while still letting both sides `.watch()`. When adding any admin chat feature, route it through `adminChat`, never a direct client `db.collection('conversations'|'messages')` write.
+
+**Notification cloud functions are authenticated.** `sendOrderNotify` takes only `orderId`, re-reads the order server-side, verifies `order.userId === OPENID`, and builds the push text from the DB record (never trust client-passed content). `sendChatNotify` requires a non-admin `OPENID` and derives `senderName` from the `users` record. This prevents spoofed pushes and token-draining by arbitrary callers.
+
 ### Popup / "show once per day" pattern
 
 Anniversary and announcement popups both live on the food page and follow the same pattern:
@@ -69,7 +73,7 @@ When adding another "once per day" popup, reuse this dual-path trigger — neith
 
 ### Order lifecycle
 
-Orders are created with `status: 'done'` directly (no pending-approval step). Order detail page supports item-level qty +/−, note edit, and cancel (sets status to `cancelled`). Status constants and display text are in `utils/constants.js` (`ORDER_STATUS`, `ORDER_STATUS_TEXT`).
+Orders are created with `status: 'pending'` (in `pages/cart/cart.js` `submitOrder`). The admin advances them from `admin-orders`: `pending → confirmed` ("确认订单") `→ done` ("标为完成"); the action buttons in `admin-orders.wxml` are gated by status, so creating an order as `done` would hide the whole approval flow. Order detail page supports item-level qty +/−, note edit, and cancel (sets status to `cancelled`). Status constants and display text are in `utils/constants.js` (`ORDER_STATUS`, `ORDER_STATUS_TEXT`).
 
 ### Theme
 
@@ -83,7 +87,7 @@ These have bitten us before — check them before debugging the obvious.
 - **`wx:for` + `wx:if` on the same element + `wx:key="index"`** triggers `FLOW_ALLOC_NODE_ID` rendering errors when the loop source changes. Precompute a filtered array and loop that instead, using a stable unique key.
 - **`scroll-view` needs a fixed pixel height** (`height: Nrpx` or `height: 100vh`). `flex: 1` with no height does not scroll.
 - **`<text>` ignores `width`**. Use `<view>` for anything that needs box sizing.
-- **`wx.getUserProfile` is deprecated** (returns "微信用户" and a gray default avatar, rate-limited). Use `<button open-type="chooseAvatar" bindchooseavatar="...">` for avatar and `<input type="nickname" bindchange="...">` for nickname. Use `bindchange`, not `bindblur` — selecting a suggested nickname triggers `change`, not `blur`.
+- **`wx.getUserProfile` is deprecated** (returns "微信用户" and a gray default avatar, rate-limited). Use `<button open-type="chooseAvatar" bindchooseavatar="...">` for avatar and `<input type="nickname" bindchange="...">` for nickname. Use `bindchange`, not `bindblur` — selecting a suggested nickname triggers `change`, not `blur`. **`chooseAvatar`'s `e.detail.avatarUrl` is a device-local temp path** — it must be `wx.cloud.uploadFile`'d (see `profile.js onChooseAvatar` → `uploadFile(path, 'avatars')`) and the returned `cloud://` fileID saved, NOT the temp path. Saving the temp path "works" on the owner's device but loads as blank on any other device (e.g. admin viewing a user's avatar snapshotted into `messages.senderAvatar` / `conversations.userAvatar`).
 - **Cloud function `.add()` from server does not auto-set `_openid`**. If client-side code later does `where({ openid })` under default security rules, the update may be silently denied. When a cloud function creates a user doc, explicitly include `_openid: OPENID` in the data, or use `doc(_id).update()` (which bypasses the ownership filter under less strict rules).
 - **Cloud DB serverDate returns `{$date: <ms>}`** not a Date. `new Date({$date: ms})` is NaN. Time helpers in `utils/time.js` handle both Date objects and `{$date}` wrappers; route all createdAt/updatedAt through them.
 - **Custom components are `display: inline` at the outer wrapper** by default, which can cause unexpected widths. Widths/layouts must be set on the root element inside the component's wxml, or via `externalClasses`/host style rules.

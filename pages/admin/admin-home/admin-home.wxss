@@ -124,4 +124,11 @@
 
 .sub-info { flex: 1; }
 .sub-title { font-size: 28rpx; font-weight: 600; color: var(--c-primary); display: block; margin-bottom: 6rpx; }
-.sub-desc { font-size: 22rpx; color: var(--c-text-sub); }
+.sub-desc { font-size: 22rpx; color: var(--c-text-sub); display: block; }
+.sub-hint { font-size: 20rpx; color: var(--c-text-sub); opacity: 0.7; display: block; margin-top: 6rpx; }
+
+.subscribe-card.sub-warn {
+  background: rgba(255, 216, 90, 0.18);
+  border-color: var(--c-yellow);
+}
+.subscribe-card.sub-warn .sub-desc { color: #c9821a; font-weight: 600; }

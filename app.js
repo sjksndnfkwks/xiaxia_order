@@ -91,11 +91,12 @@ App({
         this._checkAnniversary()
         // 检查最新公告
         this._checkAnnouncement()
+        // 存量用户头像迁移：旧版存的是本地临时路径，别人看不到，引导重设
+        this._checkAvatarMigration()
 
-        // 管理员自动请求订阅消息权限
-        if (isAdmin) {
-          this._requestAdminSubscribe()
-        }
+        // 订阅消息授权（wx.requestSubscribeMessage）只能由用户点击手势触发，
+        // 不能在此自动调用，否则会失败且不会存储 token。
+        // 管理员需在「管理后台 → 刷新订阅」手动授权（admin-home.refreshSubscribe）。
 
         if (typeof onDone === 'function') onDone({ openid, isAdmin })
       },
@@ -123,6 +124,23 @@ App({
       } else {
         this.globalData.loginCallbacks.push(resolve)
       }
+    })
+  },
+
+  // 旧版直接把 chooseAvatar 的本地临时路径存进了 users，别的设备加载不到。
+  // 检测到这种头像就提示用户重新设置（重设后会上传云存储变成 cloud://，下次不再提示）。
+  _checkAvatarMigration() {
+    const url = this.globalData.userInfo && this.globalData.userInfo.avatarUrl
+    if (!url) return
+    const isStale = /^wxfile:\/\//.test(url) || /^http:\/\/(tmp|usr)\//.test(url)
+    if (!isStale || this._avatarPrompted) return
+    this._avatarPrompted = true
+    wx.showModal({
+      title: '头像需要重新设置',
+      content: '你的头像因版本升级无法被对方看到，麻烦重新设置一下～',
+      confirmText: '去设置',
+      cancelText: '稍后',
+      success: r => { if (r.confirm) wx.switchTab({ url: '/pages/profile/profile' }) }
     })
   },
 
@@ -162,32 +180,6 @@ App({
         const foodPage = pages.find(p => p.route === 'pages/food/food')
         if (foodPage) {
           foodPage.setData({ showAnnouncement: true, todayAnnouncement: latest })
-        }
-      }
-    })
-  },
-
-  _requestAdminSubscribe() {
-    const { ORDER_TEMPLATE_ID, CHAT_TEMPLATE_ID } = require('./utils/constants')
-    const tmplIds = [ORDER_TEMPLATE_ID, CHAT_TEMPLATE_ID].filter(id => id && id !== 'YOUR_ORDER_TEMPLATE_ID' && id !== 'YOUR_CHAT_TEMPLATE_ID')
-    if (tmplIds.length === 0) return
-
-    wx.requestSubscribeMessage({
-      tmplIds,
-      success: res => {
-        // 将授权结果存入云数据库（供云函数sendOrderNotify使用）
-        const db = wx.cloud.database()
-        const openid = this.globalData.openid
-        const tokens = []
-        tmplIds.forEach(id => {
-          if (res[id] === 'accept') {
-            tokens.push({ openid, templateId: id, used: false, grantedAt: db.serverDate() })
-          }
-        })
-        if (tokens.length > 0) {
-          tokens.forEach(token => {
-            db.collection('subscribe_tokens').add({ data: token })
-          })
         }
       }
     })

@@ -14,7 +14,9 @@
     <view class="order-card" wx:for="{{orders}}" wx:key="_id" bindtap="toggleExpand" data-id="{{item._id}}">
       <!-- 卡片头部 -->
       <view class="card-head">
+        <image class="buyer-avatar" src="{{item.userAvatarUrl || '/assets/images/stitch-wave.png'}}" mode="aspectFill" />
         <view class="head-left">
+          <text class="buyer-name">{{item.userNickName || '匿名用户'}}</text>
           <text class="order-no">{{item.orderNo}}</text>
           <text class="order-time">{{item.createdAtStr}}</text>
         </view>

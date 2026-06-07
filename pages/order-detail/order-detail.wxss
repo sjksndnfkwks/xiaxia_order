@@ -136,6 +136,13 @@
   text-align: center;
 }
 
+.qty-readonly {
+  font-size: 30rpx;
+  font-weight: 700;
+  color: var(--c-text-sub);
+  flex-shrink: 0;
+}
+
 .note-edit-input {
   width: 100%;
   min-height: 100rpx;

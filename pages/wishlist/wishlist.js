@@ -1,5 +1,5 @@
 const app = getApp()
-const { col, db, _ } = require('../../utils/cloud')
+const { col, db, callFn } = require('../../utils/cloud')
 const { requireLogin } = require('../../utils/auth-guard')
 
 Page({
@@ -93,16 +93,18 @@ Page({
     const item = e.currentTarget.dataset.item
     const myOpenid = app.globalData.openid
     const isCreator = item.creatorId === myOpenid
+    // 管理员可编辑/删除任何人的条目
+    const canManage = isCreator || this.data.isAdmin
     const myLevel = item.myLevel !== null && item.myLevel !== undefined ? String(item.myLevel) : ''
     // 找分类索引
     const catIdx = this.data.categories.findIndex(c => c._id === item.categoryId)
     this.setData({
       showForm: true,
       mode: 'itemView',
-      formTitle: isCreator ? '编辑' : (myLevel ? '更新想吃程度' : '加入清单'),
+      formTitle: canManage ? '编辑' : (myLevel ? '更新想吃程度' : '加入清单'),
       editingId: item._id,
-      canEditItem: isCreator,
-      canDelete: isCreator,
+      canEditItem: canManage,
+      canDelete: canManage,
       form: {
         name: item.name,
         categoryIndex: catIdx < 0 ? 0 : catIdx,
@@ -131,68 +133,35 @@ Page({
 
   async saveItem() {
     const { form, mode, editingId, categories } = this.data
-    const myOpenid = app.globalData.openid
-    const userInfo = app.globalData.userInfo || {}
     const categoryId = categories[form.categoryIndex] ? categories[form.categoryIndex]._id : ''
 
     const level = Number(form.level)
-    if (!form.level || isNaN(level) || level < 0) {
+    const hasLevel = form.level !== '' && !isNaN(level) && level >= 0
+    // 新增条目/打分时必须填写想吃程度；编辑条目（改名称分类）时可不填
+    if (mode !== 'editItem' && !hasLevel) {
       wx.showToast({ title: '请输入有效数字', icon: 'none' }); return
+    }
+    if ((mode === 'addItem' || mode === 'editItem') && !form.name.trim()) {
+      wx.showToast({ title: '请填写名称', icon: 'none' }); return
+    }
+
+    // 全部写操作走云函数：服务端校验权限、回填昵称头像、事务更新 wants（防篡改/防丢分）
+    let payload
+    if (mode === 'addItem') {
+      payload = { action: 'addItem', name: form.name.trim(), categoryId, level }
+    } else if (mode === 'editItem') {
+      payload = { action: 'editItem', itemId: editingId, name: form.name.trim(), categoryId, level: hasLevel ? level : '' }
+    } else {
+      payload = { action: 'setWant', itemId: editingId, level }
     }
 
     wx.showLoading({ title: '保存中...' })
     try {
-      if (mode === 'addItem') {
-        const name = form.name.trim()
-        if (!name) { wx.hideLoading(); wx.showToast({ title: '请填写名称', icon: 'none' }); return }
-        await col('wishlist').add({
-          data: {
-            name,
-            categoryId,
-            creatorId: myOpenid,
-            creatorName: userInfo.nickName || '',
-            creatorAvatar: userInfo.avatarUrl || '',
-            wants: [{
-              openid: myOpenid,
-              nickname: userInfo.nickName || '',
-              avatar: userInfo.avatarUrl || '',
-              level,
-              updatedAt: new Date()
-            }],
-            createdAt: db.serverDate(),
-            updatedAt: db.serverDate()
-          }
-        })
-      } else if (mode === 'editItem') {
-        const name = form.name.trim()
-        if (!name) { wx.hideLoading(); wx.showToast({ title: '请填写名称', icon: 'none' }); return }
-        // 更新名称和分类，同时更新自己的 want
-        const itemRes = await col('wishlist').doc(editingId).get()
-        const wants = Array.isArray(itemRes.data.wants) ? itemRes.data.wants : []
-        const idx = wants.findIndex(w => w.openid === myOpenid)
-        const myWant = {
-          openid: myOpenid, nickname: userInfo.nickName || '',
-          avatar: userInfo.avatarUrl || '', level, updatedAt: new Date()
-        }
-        if (idx >= 0) wants[idx] = myWant
-        else wants.push(myWant)
-        await col('wishlist').doc(editingId).update({
-          data: { name, categoryId, wants, updatedAt: db.serverDate() }
-        })
-      } else {
-        // itemView: 添加/更新自己的 want
-        const itemRes = await col('wishlist').doc(editingId).get()
-        const wants = Array.isArray(itemRes.data.wants) ? itemRes.data.wants : []
-        const idx = wants.findIndex(w => w.openid === myOpenid)
-        const myWant = {
-          openid: myOpenid, nickname: userInfo.nickName || '',
-          avatar: userInfo.avatarUrl || '', level, updatedAt: new Date()
-        }
-        if (idx >= 0) wants[idx] = myWant
-        else wants.push(myWant)
-        await col('wishlist').doc(editingId).update({
-          data: { wants, updatedAt: db.serverDate() }
-        })
+      const res = await callFn('wishlistOp', payload)
+      if (!res || !res.success) {
+        const msg = res && res.reason === 'forbidden' ? '无权限修改' : '保存失败'
+        wx.showToast({ title: msg, icon: 'none' })
+        return
       }
       this.setData({ showForm: false })
       this._load()
@@ -213,11 +182,15 @@ Page({
       success: async res => {
         if (!res.confirm) return
         try {
-          await col('wishlist').doc(id).remove()
+          const r = await callFn('wishlistOp', { action: 'deleteItem', itemId: id })
+          if (!r || !r.success) {
+            wx.showToast({ title: r && r.reason === 'forbidden' ? '无权限删除' : '删除失败', icon: 'none' })
+            return
+          }
           this.setData({ showForm: false })
           this._load()
         } catch (e) {
-          wx.showToast({ title: '删除失败，可能无权限', icon: 'none' })
+          wx.showToast({ title: '删除失败', icon: 'none' })
         }
       }
     })

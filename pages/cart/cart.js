@@ -67,7 +67,27 @@ Page({
     const { foodItems, snackItems, totalCount, overallNote } = this.data
     if (totalCount === 0) return
 
+    // 先等登录完成，避免新用户抢跑（openid 尚未就绪）导致误弹登录框
+    await app.waitLogin()
+
     if (!(await requireLogin('下单需要登录后才能使用，是否立即登录？'))) return
+
+    // 未设置昵称或头像的新用户，先引导去「我的」完善资料，否则订单没有下单人信息
+    const ui = app.globalData.userInfo || {}
+    if (!ui.nickName || !ui.avatarUrl) {
+      const go = await new Promise(resolve => {
+        wx.showModal({
+          title: '完善资料',
+          content: '下单前请先设置昵称和头像，方便确认订单归属～',
+          confirmText: '去设置',
+          cancelText: '稍后',
+          success: r => resolve(r.confirm),
+          fail: () => resolve(false)
+        })
+      })
+      if (go) wx.switchTab({ url: '/pages/profile/profile' })
+      return
+    }
 
     this.setData({ submitting: true })
 
@@ -76,13 +96,12 @@ Page({
       const openid = app.globalData.openid
       const orderNo = genOrderNo()
 
-      const ui = app.globalData.userInfo || {}
       const orderData = {
         orderNo,
         userId: openid,
         userNickName: ui.nickName || '',
         userAvatarUrl: ui.avatarUrl || '',
-        status: 'done',
+        status: 'pending',
         overallNote: overallNote.trim(),
         foodItems: foodItems.map(i => ({
           itemId: i.itemId,
@@ -105,13 +124,10 @@ Page({
         updatedAt: db.serverDate()
       }
 
-      await db.collection('orders').add({ data: orderData })
+      const addRes = await db.collection('orders').add({ data: orderData })
 
-      // 推送通知给管理员
-      const names = foodItems.concat(snackItems).map(i => i.name)
-      let content = names.slice(0, 2).join('、')
-      if (names.length > 2) content += `等${names.length}样`
-      callFn('sendOrderNotify', { orderNo, content, overallNote: overallNote.trim() })
+      // 推送通知给管理员：只传 orderId，推送内容由云函数按数据库记录拼装（防伪造）
+      callFn('sendOrderNotify', { orderId: addRes._id })
         .catch(e => console.warn('notify failed', e))
 
       // 清空购物车

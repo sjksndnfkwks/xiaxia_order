@@ -7,7 +7,7 @@
 
   <!-- 数据概览 -->
   <view class="stats-row">
-    <view class="stat-card" bindtap="goOrders">
+    <view class="stat-card" bindtap="goOrders" data-status="pending">
       <text class="stat-num pending-num">{{pendingCount}}</text>
       <text class="stat-label">待处理订单</text>
     </view>
@@ -73,10 +73,12 @@
   </view>
 
   <!-- 订阅消息管理 -->
-  <view class="subscribe-card" bindtap="refreshSubscribe">
+  <view class="subscribe-card {{orderTokens === 0 ? 'sub-warn' : ''}}" bindtap="refreshSubscribe">
     <view class="sub-info">
       <text class="sub-title">续签通知权限</text>
-      <text class="sub-desc">点击续签，确保收到订单和消息推送</text>
+      <text class="sub-desc" wx:if="{{orderTokens === 0}}">⚠️ 订单推送次数已用完，点击续签</text>
+      <text class="sub-desc" wx:else>剩余订单推送 {{orderTokens}} 次 · 消息推送 {{chatTokens}} 次</text>
+      <text class="sub-hint">微信限制：每次续签仅能推送 1 条，点完成后可再点累积</text>
     </view>
   </view>
 </view>

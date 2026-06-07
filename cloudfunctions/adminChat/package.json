@@ -1,0 +1,9 @@
+{
+  "name": "adminChat",
+  "version": "1.0.0",
+  "description": "管理员聊天管理：服务端读取/更新所有会话与消息，绕过安全规则（conversations 已设为仅创建者可读写）",
+  "main": "index.js",
+  "dependencies": {
+    "wx-server-sdk": "~2.6.3"
+  }
+}

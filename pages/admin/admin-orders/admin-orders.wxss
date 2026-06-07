@@ -50,16 +50,33 @@
   margin-bottom: 16rpx;
 }
 
+.buyer-avatar {
+  width: 64rpx;
+  height: 64rpx;
+  border-radius: 50%;
+  margin-right: 16rpx;
+  flex-shrink: 0;
+  background: var(--c-primary-pale);
+}
+
 .head-left {
   display: flex;
   flex-direction: column;
   gap: 6rpx;
+  flex: 1;
+  min-width: 0;
+}
+
+.buyer-name {
+  font-size: 26rpx;
+  font-weight: 700;
+  color: var(--c-text-h);
 }
 
 .order-no {
-  font-size: 28rpx;
-  font-weight: 700;
-  color: var(--c-text-h);
+  font-size: 24rpx;
+  font-weight: 500;
+  color: var(--c-text-sub);
 }
 
 .order-time {

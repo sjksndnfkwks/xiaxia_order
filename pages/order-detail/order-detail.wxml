@@ -26,6 +26,7 @@
       value="{{editNote}}"
       placeholder="给做菜的留个言~"
       maxlength="100"
+      disabled="{{!editable}}"
       bindinput="onNoteInput"
     />
   </view>
@@ -39,11 +40,12 @@
         <text class="item-name">{{item.name}}</text>
         <text class="item-note" wx:if="{{item.note}}">{{item.note}}</text>
       </view>
-      <view class="qty-control">
+      <view class="qty-control" wx:if="{{editable}}">
         <view class="qty-btn" catchtap="minus" data-type="food" data-index="{{index}}">－</view>
         <text class="qty-num">{{item.quantity}}</text>
         <view class="qty-btn" catchtap="plus" data-type="food" data-index="{{index}}">＋</view>
       </view>
+      <text class="qty-readonly" wx:else>×{{item.quantity}}</text>
     </view>
   </view>
 
@@ -56,11 +58,12 @@
         <text class="item-name">{{item.name}}</text>
         <text class="item-note" wx:if="{{item.note}}">{{item.note}}</text>
       </view>
-      <view class="qty-control">
+      <view class="qty-control" wx:if="{{editable}}">
         <view class="qty-btn" catchtap="minus" data-type="snack" data-index="{{index}}">－</view>
         <text class="qty-num">{{item.quantity}}</text>
         <view class="qty-btn" catchtap="plus" data-type="snack" data-index="{{index}}">＋</view>
       </view>
+      <text class="qty-readonly" wx:else>×{{item.quantity}}</text>
     </view>
   </view>
 
@@ -68,7 +71,7 @@
 </view>
 
 <!-- 底部操作栏 -->
-<view class="action-bar" wx:if="{{!loading && order.status !== 'cancelled'}}">
+<view class="action-bar" wx:if="{{!loading && editable}}">
   <view class="btn-cancel" bindtap="cancelOrder">取消订单</view>
   <view class="btn-save {{saving ? 'disabled' : ''}}" bindtap="saveChanges">{{saving ? '保存中...' : '保存修改'}}</view>
 </view>

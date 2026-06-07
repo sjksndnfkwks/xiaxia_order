@@ -12,13 +12,17 @@ Page({
     statusText: ORDER_STATUS_TEXT,
     filters: [
       { val: '', label: '全部' },
-      { val: 'done', label: '已完成' },
+      { val: 'pending', label: '待处理' },
       { val: 'confirmed', label: '已确认' },
+      { val: 'done', label: '已完成' },
       { val: 'cancelled', label: '已取消' }
     ]
   },
 
-  async onLoad() {
+  async onLoad(options) {
+    // 必须在 await 之前设置筛选：onLoad 让出后框架会先执行 onShow→_loadOrders，
+    // 若此时 activeFilter 还是默认值，会先按「全部」加载，导致点进来看到全部已完成订单
+    if (options && options.status) this.setData({ activeFilter: options.status })
     await app.waitLogin()
     if (!app.globalData.isAdmin) { wx.navigateBack(); return }
     this._loadOrders()
